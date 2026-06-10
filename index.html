@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#050a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BELEŠKE</title>
+<link rel="manifest" href="#" id="manifest-link">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{--bg:#050a12;--glass-bg:rgba(0,255,220,0.04);--glass-border:rgba(0,255,220,0.18);--led:#00ffe0;--led2:#0099ff;--text:#e8f4f8;--text-muted:#7ab8c8;--accent:#00ffe0;--accent2:#0099ff;--danger:#ff4455;--r:20px;--gap:12px;--transition:0.25s cubic-bezier(.4,0,.2,1)}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  ::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-thumb{background:rgba(0,255,220,0.2);border-radius:2px}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+  #bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0.5}
+
+  /* ===== SCREEN ===== */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;z-index:10;transition:transform 0.4s cubic-bezier(.4,0,.2,1),opacity 0.4s ease}
+  .screen.hidden{transform:translateX(100%);opacity:0;pointer-events:none}
+  .screen.slide-left{transform:translateX(-40%);opacity:0;pointer-events:none}
+
+  /* ===== HEADER ===== */
+  #header{padding:env(safe-area-inset-top,12px) 16px 0;position:relative;z-index:20;flex-shrink:0}
+  #header-top{display:flex;align-items:center;justify-content:space-between;padding-top:14px;gap:10px}
+  #title-block{flex:1;min-width:0}
+  #app-title{font-size:clamp(26px,7vw,42px);font-weight:900;letter-spacing:5px;line-height:1;background:linear-gradient(135deg,#fff 0%,#00ffe0 55%,#0099ff 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 18px rgba(0,255,220,0.4))}
+  #app-subtitle{color:var(--text-muted);font-size:12px;letter-spacing:0.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #header-btns{display:flex;gap:6px;align-items:center;flex-shrink:0}
+  .hdr-btn{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--glass-border);background:var(--glass-bg);backdrop-filter:blur(12px);color:var(--accent);font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);flex-shrink:0}
+  .hdr-btn:active{transform:scale(0.88);background:rgba(0,255,220,0.12)}
+  .hdr-btn:hover{border-color:var(--accent);box-shadow:0 0 14px rgba(0,255,220,0.25)}
+
+  /* ===== SEARCH ===== */
+  #search-wrap{padding:10px 16px 0;position:relative;z-index:20;flex-shrink:0}
+  #search-inner{position:relative}
+  #search-box{width:100%;height:42px;border-radius:13px;border:1px solid var(--glass-border);background:rgba(0,20,35,0.6);backdrop-filter:blur(12px);padding:0 14px 0 38px;color:var(--text);font-size:14px;outline:none;transition:var(--transition)}
+  #search-box::placeholder{color:var(--text-muted)}
+  #search-box:focus{border-color:var(--accent);box-shadow:0 0 18px rgba(0,255,220,0.12)}
+  #search-icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:15px;pointer-events:none}
+
+  /* ===== CARDS CONTAINER ===== */
+  #cards-container{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 14px calc(env(safe-area-inset-bottom,0px)+74px);position:relative;z-index:10;perspective:1000px}
+  #cards-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+
+  /* ===== DEPTH STACK ===== */
+  .depth-stack{position:relative;cursor:pointer}
+  .depth-stack .depth-layer{position:absolute;left:0;right:0;border-radius:inherit;pointer-events:none;transition:all 0.3s ease}
+
+  /* ===== CARD ===== */
+  .card-wrap{position:relative;cursor:pointer;transition:transform 0.22s ease;will-change:transform}
+  .card-wrap.dragging{opacity:0.45;transform:scale(0.94)}
+  .card-wrap.drag-over .card{border-color:var(--accent)!important}
+  .card-wrap.col-span-2{grid-column:span 2}
+
+  .card{
+    position:relative;overflow:hidden;
+    border-radius:34px;
+    border:1.5px solid rgba(0,255,220,0.2);
+    background:rgba(0,18,32,0.5);
+    backdrop-filter:blur(18px) saturate(180%);
+    -webkit-backdrop-filter:blur(18px) saturate(180%);
+    display:flex;flex-direction:column;
+    transition:all 0.3s ease;
+    -webkit-user-select:none;user-select:none;
+    min-height:160px;
+  }
+
+  /* Depth background layers */
+  .card-depth-bg{position:absolute;inset:0;border-radius:inherit;z-index:0;overflow:hidden}
+  .card-depth-layer{
+    position:absolute;left:5%;right:5%;
+    border-radius:28px;
+    pointer-events:none;
+    transform-origin:center bottom;
+  }
+  .card-depth-layer:nth-child(1){bottom:-6px;height:calc(100% - 8px);background:rgba(0,255,220,0.04);border:1px solid rgba(0,255,220,0.1);filter:blur(.5px);transform:perspective(300px) rotateX(2deg) scale(0.96);opacity:0.7;z-index:-1}
+  .card-depth-layer:nth-child(2){bottom:-12px;height:calc(100% - 8px);background:rgba(0,150,255,0.03);border:1px solid rgba(0,150,255,0.07);filter:blur(1px);transform:perspective(300px) rotateX(3deg) scale(0.92);opacity:0.5;z-index:-2}
+  .card-depth-layer:nth-child(3){bottom:-18px;height:calc(100% - 8px);background:rgba(0,100,180,0.02);border:1px solid rgba(0,100,180,0.05);filter:blur(1.5px);transform:perspective(300px) rotateX(4deg) scale(0.88);opacity:0.35;z-index:-3}
+
+  /* Glass shine overlay */
+  .card::before{
+    content:'';position:absolute;inset:0;border-radius:inherit;z-index:1;pointer-events:none;
+    background:linear-gradient(135deg,rgba(255,255,255,0.07) 0%,rgba(255,255,255,0.01) 40%,transparent 60%,rgba(0,255,220,0.02) 100%);
+  }
+  /* Bottom LED line */
+  .card::after{
+    content:'';position:absolute;bottom:0;left:10%;right:10%;height:1.5px;z-index:2;
+    background:linear-gradient(90deg,transparent,currentColor,transparent);
+    border-radius:1px;opacity:0.5;
+  }
+
+  .card:hover{
+    transform:translateY(-4px) scale(1.01);
+    box-shadow:0 20px 50px rgba(0,0,0,0.6),0 0 40px rgba(0,255,220,0.12);
+  }
+  .card:active{transform:scale(0.97)}
+
+  /* Photo bg */
+  .card-photo-bg{position:absolute;inset:0;border-radius:inherit;background-size:cover;background-position:center;z-index:0;transition:all 0.3s}
+  .card-overlay{position:absolute;inset:0;border-radius:inherit;z-index:1}
+
+  /* Content */
+  .card-content{
+    position:relative;z-index:3;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    width:100%;padding:20px 14px;gap:8px;
+    pointer-events:none;flex:1;
+  }
+  .card-icon{line-height:1;filter:drop-shadow(0 0 10px currentColor)}
+  .card-title{font-weight:700;letter-spacing:2px;line-height:1.25;text-shadow:0 0 24px currentColor;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+  .card-note-preview{font-size:11px;color:rgba(255,255,255,0.4);margin-top:4px;line-height:1.4;max-height:38px;overflow:hidden;width:100%}
+
+  /* Actions */
+  .card-actions{position:absolute;top:10px;right:10px;z-index:10;display:flex;gap:5px;opacity:0;transition:opacity 0.2s;pointer-events:none}
+  .card-wrap:hover .card-actions,.card-wrap.show-actions .card-actions{opacity:1;pointer-events:auto}
+  .card-action-btn{width:30px;height:30px;border-radius:9px;border:1px solid rgba(0,255,220,0.2);background:rgba(0,10,20,0.82);backdrop-filter:blur(8px);color:var(--text-muted);font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition)}
+  .card-action-btn:hover{color:var(--accent);border-color:var(--accent)}
+  .card-action-btn.danger:hover{color:var(--danger);border-color:var(--danger)}
+
+  /* Drag handle */
+  .drag-handle{position:absolute;top:10px;left:10px;z-index:10;width:22px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px;opacity:0;transition:opacity 0.2s;cursor:grab}
+  .card-wrap:hover .drag-handle{opacity:0.45}
+  .drag-handle span{display:block;height:2px;background:rgba(255,255,255,0.4);border-radius:1px}
+
+  /* ===== FAB ===== */
+  #fab{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px)+68px);right:16px;width:52px;height:52px;border-radius:50%;border:2px solid var(--accent);background:linear-gradient(135deg,rgba(0,255,220,0.15),rgba(0,150,255,0.15));backdrop-filter:blur(12px);color:var(--accent);font-size:26px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:100;box-shadow:0 0 22px rgba(0,255,220,0.28),0 8px 28px rgba(0,0,0,0.4);transition:var(--transition)}
+  #fab:active{transform:scale(0.88)}
+
+  /* ===== BOTTOM BAR ===== */
+  #bottom-bar{position:fixed;bottom:0;left:0;right:0;height:calc(env(safe-area-inset-bottom,0px)+58px);padding-bottom:env(safe-area-inset-bottom,0px);display:flex;align-items:center;justify-content:center;gap:4px;background:linear-gradient(to top,rgba(5,10,18,0.97) 60%,transparent);backdrop-filter:blur(10px);z-index:50;border-top:1px solid rgba(0,255,220,0.05)}
+  .bar-btn{height:38px;padding:0 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--text-muted);font-size:11px;display:flex;align-items:center;gap:5px;cursor:pointer;transition:var(--transition);letter-spacing:0.5px;font-family:inherit;white-space:nowrap}
+  .bar-btn.active,.bar-btn:hover{color:var(--accent);background:rgba(0,255,220,0.07);border-color:rgba(0,255,220,0.1)}
+  .bar-btn svg{width:16px;height:16px;flex-shrink:0}
+
+  /* ===== NOTE EDITOR ===== */
+  #note-screen{background:var(--bg);z-index:30}
+  #note-header{display:flex;align-items:center;gap:10px;padding:env(safe-area-inset-top,14px) 14px 12px;flex-shrink:0;border-bottom:1px solid rgba(0,255,220,0.07)}
+  .back-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--accent);font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  #note-card-name{flex:1;font-size:15px;font-weight:700;letter-spacing:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #note-save-btn{padding:7px 14px;border-radius:11px;border:1px solid var(--accent);background:rgba(0,255,220,0.09);color:var(--accent);font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0;font-family:inherit}
+  #editor-toolbar{display:flex;flex-wrap:nowrap;gap:3px;padding:7px 10px;overflow-x:auto;flex-shrink:0;border-bottom:1px solid rgba(0,255,220,0.05);scrollbar-width:none}
+  #editor-toolbar::-webkit-scrollbar{display:none}
+  .tool-btn{min-width:30px;height:32px;border-radius:7px;border:1px solid rgba(0,255,220,0.1);background:rgba(0,20,35,0.4);color:var(--text-muted);font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0 6px;font-family:inherit;transition:var(--transition)}
+  .tool-btn:active{background:rgba(0,255,220,0.15);color:var(--accent);border-color:var(--accent)}
+  .tool-sep{width:1px;background:rgba(0,255,220,0.08);margin:3px 1px;flex-shrink:0}
+  #editor-area{flex:1;overflow-y:auto;padding:16px}
+  #rich-editor{min-height:100%;outline:none;font-size:16px;line-height:1.7;color:var(--text);word-break:break-word;caret-color:var(--accent)}
+  #rich-editor h1{font-size:26px;margin-bottom:10px;color:var(--accent)}
+  #rich-editor h2{font-size:20px;margin-bottom:8px;color:var(--accent2)}
+  #rich-editor h3{font-size:17px;margin-bottom:6px}
+  #rich-editor ul,#rich-editor ol{padding-left:22px;margin:7px 0}
+  #rich-editor li{margin:3px 0}
+  #rich-editor a{color:var(--accent);text-decoration:underline}
+  #rich-editor[data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--text-muted);opacity:0.45;pointer-events:none}
+  .tool-color-input{width:0;height:0;opacity:0;position:absolute}
+
+  /* ===== SETTINGS PANEL ===== */
+  #settings-panel{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;background:rgba(5,10,18,0.97);backdrop-filter:blur(24px)}
+  #settings-panel.hidden{display:none}
+  #sp-header{display:flex;align-items:center;gap:10px;padding:env(safe-area-inset-top,14px) 14px 12px;border-bottom:1px solid rgba(0,255,220,0.09);flex-shrink:0}
+  #sp-header h2{flex:1;font-size:17px;font-weight:700;letter-spacing:2px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #sp-close{width:36px;height:36px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text-muted);font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;flex-shrink:0}
+  #sp-tabs{display:flex;overflow-x:auto;padding:0 14px;gap:3px;border-bottom:1px solid rgba(0,255,220,0.05);flex-shrink:0;scrollbar-width:none}
+  #sp-tabs::-webkit-scrollbar{display:none}
+  .sp-tab{padding:9px 13px;border-radius:9px 9px 0 0;font-size:11px;color:var(--text-muted);cursor:pointer;white-space:nowrap;letter-spacing:0.5px;border:1px solid transparent;border-bottom:none;flex-shrink:0;transition:var(--transition)}
+  .sp-tab.active{color:var(--accent);background:rgba(0,255,220,0.06);border-color:rgba(0,255,220,0.1)}
+  #sp-content{flex:1;overflow-y:auto;padding:14px}
+  .sp-section{margin-bottom:22px}
+  .sp-section h3{font-size:10px;letter-spacing:2px;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase}
+  .sp-row{display:flex;align-items:center;gap:10px;margin-bottom:11px}
+  .sp-label{font-size:13px;color:var(--text);flex:1;min-width:0}
+  .sp-label small{display:block;font-size:10px;color:var(--text-muted);margin-top:1px}
+  .sp-val{font-size:12px;color:var(--accent);min-width:42px;text-align:right;flex-shrink:0}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:rgba(0,255,220,0.15);outline:none;flex:1;cursor:pointer;min-width:0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid rgba(0,20,35,0.8);box-shadow:0 0 8px rgba(0,255,220,0.5)}
+  .sp-input{flex:1;background:rgba(0,20,35,0.6);border:1px solid rgba(0,255,220,0.1);border-radius:9px;padding:7px 11px;color:var(--text);font-size:13px;outline:none;font-family:inherit}
+  .sp-input:focus{border-color:var(--accent)}
+  select.sp-input option{background:#071018;color:var(--text)}
+  .color-swatch{width:34px;height:34px;border-radius:9px;border:2px solid rgba(255,255,255,0.1);cursor:pointer;overflow:hidden;flex-shrink:0;position:relative}
+  .color-swatch input[type=color]{position:absolute;inset:-4px;width:calc(100%+8px);height:calc(100%+8px);opacity:0;cursor:pointer;border:none}
+  .color-swatch-display{position:absolute;inset:0;border-radius:7px}
+  #icon-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:7px}
+  .icon-opt{width:100%;aspect-ratio:1;border-radius:9px;border:1px solid rgba(0,255,220,0.1);background:rgba(0,20,35,0.4);display:flex;align-items:center;justify-content:center;font-size:21px;cursor:pointer;transition:var(--transition)}
+  .icon-opt:active,.icon-opt.selected{background:rgba(0,255,220,0.15);border-color:var(--accent)}
+  .sp-toggle{position:relative;width:42px;height:23px;flex-shrink:0}
+  .sp-toggle input{opacity:0;width:0;height:0;position:absolute}
+  .sp-toggle-track{position:absolute;inset:0;border-radius:12px;background:rgba(0,255,220,0.1);border:1px solid rgba(0,255,220,0.15);cursor:pointer;transition:var(--transition)}
+  .sp-toggle input:checked+.sp-toggle-track{background:rgba(0,255,220,0.25);border-color:var(--accent)}
+  .sp-toggle-thumb{position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:var(--text-muted);transition:var(--transition);pointer-events:none}
+  .sp-toggle input:checked~.sp-toggle-thumb{transform:translateX(19px);background:var(--accent)}
+
+  /* Photo preview */
+  #photo-preview{width:100%;aspect-ratio:16/9;border-radius:13px;background:rgba(0,20,35,0.4);border:1px dashed rgba(0,255,220,0.14);overflow:hidden;margin-bottom:10px;position:relative;display:flex;align-items:center;justify-content:center}
+  #photo-preview img{width:100%;height:100%;object-fit:cover}
+  .no-img{color:var(--text-muted);font-size:12px;text-align:center}
+  .img-action-btn{flex:1;padding:9px;border-radius:9px;border:1px solid rgba(0,255,220,0.13);background:rgba(0,20,35,0.5);color:var(--text);font-size:12px;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:5px;transition:var(--transition)}
+  .img-action-btn:active{background:rgba(0,255,220,0.1)}
+
+  /* ===== ADD MODAL ===== */
+  #add-modal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,0.7);backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center}
+  #add-modal.hidden{display:none}
+  #add-modal-inner{width:100%;max-width:600px;background:linear-gradient(180deg,#0a1a28,#050a12);border:1px solid rgba(0,255,220,0.14);border-bottom:none;border-radius:22px 22px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom,0px)+18px);max-height:88vh;overflow-y:auto}
+  #add-modal-inner h2{font-size:17px;font-weight:700;letter-spacing:2px;margin-bottom:18px;color:var(--accent)}
+  .modal-field{margin-bottom:14px}
+  .modal-field label{font-size:11px;color:var(--text-muted);display:block;margin-bottom:5px;letter-spacing:1px;text-transform:uppercase}
+  .modal-input{width:100%;background:rgba(0,20,35,0.6);border:1px solid rgba(0,255,220,0.1);border-radius:11px;padding:11px;color:var(--text);font-size:15px;outline:none;font-family:inherit}
+  .modal-input:focus{border-color:var(--accent)}
+  #add-modal-icons{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:5px}
+  .modal-icon{width:100%;aspect-ratio:1;border-radius:9px;border:1px solid rgba(0,255,220,0.1);background:rgba(0,20,35,0.4);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;transition:var(--transition)}
+  .modal-icon.selected{background:rgba(0,255,220,0.15);border-color:var(--accent)}
+  #modal-btns{display:flex;gap:9px;margin-top:18px}
+  .modal-btn{flex:1;padding:13px;border-radius:13px;border:1.5px solid;font-size:14px;font-weight:600;cursor:pointer;letter-spacing:1px;font-family:inherit;transition:var(--transition)}
+  .modal-btn.cancel{border-color:rgba(255,255,255,0.08);background:transparent;color:var(--text-muted)}
+  .modal-btn.confirm{border-color:var(--accent);background:rgba(0,255,220,0.09);color:var(--accent)}
+  .modal-btn:active{transform:scale(0.97)}
+
+  /* ===== LINK MODAL ===== */
+  #link-modal{position:fixed;inset:0;z-index:400;background:rgba(0,0,0,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
+  #link-modal.hidden{display:none}
+  #link-modal-inner{width:100%;max-width:380px;background:#0a1a28;border:1px solid rgba(0,255,220,0.18);border-radius:18px;padding:18px}
+  #link-modal-inner h3{margin-bottom:14px;color:var(--accent);letter-spacing:1px;font-size:15px}
+
+  /* ===== CONTEXT MENU ===== */
+  #ctx-menu{position:fixed;z-index:500;background:#0a1828;border:1px solid rgba(0,255,220,0.18);border-radius:13px;overflow:hidden;min-width:175px;box-shadow:0 16px 44px rgba(0,0,0,0.65)}
+  #ctx-menu.hidden{display:none}
+  .ctx-item{padding:11px 15px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:9px;color:var(--text);transition:background 0.15s}
+  .ctx-item:hover,.ctx-item:active{background:rgba(0,255,220,0.07);color:var(--accent)}
+  .ctx-item.danger{color:var(--danger)}
+  .ctx-item.danger:hover{background:rgba(255,68,85,0.07)}
+  .ctx-sep{height:1px;background:rgba(0,255,220,0.07)}
+
+  /* ===== TOAST ===== */
+  #toast{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px)+80px);left:50%;transform:translateX(-50%) translateY(20px);background:rgba(0,18,32,0.92);border:1px solid rgba(0,255,220,0.28);border-radius:11px;padding:9px 18px;font-size:12px;color:var(--accent);z-index:1000;opacity:0;transition:all 0.3s ease;white-space:nowrap;pointer-events:none;backdrop-filter:blur(12px)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ===== CROP MODAL ===== */
+  #crop-modal{position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.96);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:16px;overflow-y:auto;padding-top:calc(env(safe-area-inset-top,16px)+8px)}
+  #crop-modal.hidden{display:none}
+  #crop-canvas{max-width:100%;border-radius:11px;touch-action:none}
+
+  /* ===== EMPTY STATE ===== */
+  #empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;color:var(--text-muted);text-align:center;gap:12px}
+  #empty-state .big-icon{font-size:46px;opacity:0.28}
+
+  /* ===== ANIMATIONS ===== */
+  @keyframes led-pulse{0%,100%{opacity:.65}50%{opacity:1}}
+  @keyframes led-rainbow{0%{filter:hue-rotate(0deg)}100%{filter:hue-rotate(360deg)}}
+
+  @media(min-width:600px){#cards-grid{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:360px){#app-title{font-size:24px}.hdr-btn{width:34px;height:34px}}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+<div id="app">
+
+  <!-- HOME SCREEN -->
+  <div class="screen" id="home-screen">
+    <div id="header">
+      <div id="header-top">
+        <div id="title-block">
+          <div id="app-title">BELEŠKE</div>
+          <div id="app-subtitle">Sve tvoje misli, na jednom mestu.</div>
+        </div>
+        <div id="header-btns">
+          <button class="hdr-btn" id="search-toggle-btn" title="Pretraga">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          </button>
+          <button class="hdr-btn" id="layout-btn" title="Raspored">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="search-wrap" style="display:none">
+      <div id="search-inner">
+        <span id="search-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></span>
+        <input id="search-box" type="search" placeholder="Pretraži beleške" autocomplete="off">
+      </div>
+    </div>
+
+    <div id="cards-container">
+      <div id="cards-grid"></div>
+      <div id="empty-state" style="display:none">
+        <div class="big-icon">📋</div>
+        <p>Nema kartica.<br>Dodaj novu klikom na +</p>
+      </div>
+    </div>
+
+    <button id="fab" title="Dodaj karticu">+</button>
+
+    <div id="bottom-bar">
+      <button class="bar-btn active" id="bar-home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Početna
+      </button>
+      <button class="bar-btn" id="bar-sort">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Sortiraj
+      </button>
+      <button class="bar-btn" id="bar-settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Podešavanja
+      </button>
+    </div>
+  </div>
+
+  <!-- NOTE EDITOR -->
+  <div class="screen hidden" id="note-screen">
+    <div id="note-header">
+      <button class="back-btn" id="note-back">&#8592;</button>
+      <div id="note-card-icon" style="font-size:19px"></div>
+      <div id="note-card-name">Beleška</div>
+      <button id="note-save-btn">Sačuvaj</button>
+    </div>
+    <div id="editor-toolbar">
+      <button class="tool-btn" data-cmd="undo">&#8617;</button>
+      <button class="tool-btn" data-cmd="redo">&#8618;</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="bold"><b>B</b></button>
+      <button class="tool-btn" data-cmd="italic"><i>I</i></button>
+      <button class="tool-btn" data-cmd="underline"><u>U</u></button>
+      <button class="tool-btn" data-cmd="strikeThrough"><s>S</s></button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="h1">H1</button>
+      <button class="tool-btn" data-cmd="h2">H2</button>
+      <button class="tool-btn" data-cmd="h3">H3</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="insertUnorderedList">&#8226;</button>
+      <button class="tool-btn" data-cmd="insertOrderedList">1.</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="justifyLeft">&#8676;</button>
+      <button class="tool-btn" data-cmd="justifyCenter">&#8677;</button>
+      <button class="tool-btn" data-cmd="justifyRight">&#8678;</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="fontSize+">A+</button>
+      <button class="tool-btn" data-cmd="fontSize-">A-</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="textColor" style="position:relative">A<input type="color" id="tc-input" class="tool-color-input" value="#00ffe0"></button>
+      <button class="tool-btn" data-cmd="highlight" style="position:relative"><span style="background:rgba(255,200,0,.3);padding:1px 3px">M</span><input type="color" id="hl-input" class="tool-color-input" value="#ffee00"></button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="createLink">&#128279;</button>
+      <button class="tool-btn" data-cmd="unlink">&#128683;</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-cmd="removeFormat">&#10006;</button>
+    </div>
+    <div id="editor-area">
+      <div id="rich-editor" contenteditable="true" spellcheck="true" data-placeholder="Počni pisati..."></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS PANEL -->
+  <div id="settings-panel" class="hidden">
+    <div id="sp-header"><h2 id="sp-title">PODEŠAVANJA</h2><button id="sp-close">&#10005;</button></div>
+    <div id="sp-tabs">
+      <div class="sp-tab active" data-tab="general">Opšta</div>
+      <div class="sp-tab" data-tab="visual">Vizuelno</div>
+      <div class="sp-tab" data-tab="led">LED</div>
+      <div class="sp-tab" data-tab="photo">Foto</div>
+      <div class="sp-tab" data-tab="text">Tekst</div>
+      <div class="sp-tab" data-tab="size">Veličina</div>
+    </div>
+    <div id="sp-content"></div>
+  </div>
+
+  <!-- ADD MODAL -->
+  <div id="add-modal" class="hidden">
+    <div id="add-modal-inner">
+      <h2>NOVA KARTICA</h2>
+      <div class="modal-field"><label>Naziv kartice</label><input type="text" class="modal-input" id="new-card-name" placeholder="Unesi naziv..." maxlength="40"></div>
+      <div class="modal-field"><label>Ikonica</label><div id="add-modal-icons"></div></div>
+      <div class="modal-field" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <label style="margin:0;white-space:nowrap;font-size:11px;color:var(--text-muted);letter-spacing:1px;text-transform:uppercase">Boja LED</label>
+        <div class="color-swatch"><div class="color-swatch-display" id="new-led-disp" style="background:#00ffe0"></div><input type="color" value="#00ffe0" id="new-led-color"></div>
+        <label style="margin:0;white-space:nowrap;font-size:11px;color:var(--text-muted);letter-spacing:1px;text-transform:uppercase">Boja teksta</label>
+        <div class="color-swatch"><div class="color-swatch-display" id="new-text-disp" style="background:#00ffe0"></div><input type="color" value="#00ffe0" id="new-text-color"></div>
+      </div>
+      <div id="modal-btns"><button class="modal-btn cancel" id="modal-cancel">Otkaži</button><button class="modal-btn confirm" id="modal-confirm">Dodaj karticu</button></div>
+    </div>
+  </div>
+
+  <!-- LINK MODAL -->
+  <div id="link-modal" class="hidden">
+    <div id="link-modal-inner">
+      <h3>DODAJ LINK</h3>
+      <input type="url" class="sp-input" id="link-url" placeholder="https://..." style="display:block;width:100%;margin-bottom:10px">
+      <input type="text" class="sp-input" id="link-text" placeholder="Tekst linka" style="display:block;width:100%;margin-bottom:14px">
+      <div style="display:flex;gap:8px"><button class="modal-btn cancel" id="link-cancel" style="padding:10px">Otkaži</button><button class="modal-btn confirm" id="link-ok" style="padding:10px">Dodaj</button></div>
+    </div>
+  </div>
+
+  <!-- CONTEXT MENU -->
+  <div id="ctx-menu" class="hidden">
+    <div class="ctx-item" id="ctx-open">&#128194; Otvori beleške</div>
+    <div class="ctx-item" id="ctx-edit">&#9999;&#65039; Uredi karticu</div>
+    <div class="ctx-item" id="ctx-settings">&#9881;&#65039; Podešavanja</div>
+    <div class="ctx-item" id="ctx-duplicate">&#128203; Dupliraj</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" id="ctx-delete">&#128465;&#65039; Izbriši karticu</div>
+  </div>
+
+  <!-- CROP MODAL -->
+  <div id="crop-modal" class="hidden">
+    <h3 style="color:var(--accent);margin-bottom:10px;letter-spacing:2px;font-size:14px">UREDI SLIKU</h3>
+    <canvas id="crop-canvas"></canvas>
+    <div style="width:100%;max-width:380px;margin-top:12px">
+      <div class="sp-row"><span class="sp-label">Zoom</span><input type="range" id="crop-zoom" min="50" max="300" value="100"><span class="sp-val" id="crop-zoom-val">100%</span></div>
+      <div class="sp-row"><span class="sp-label">Rotacija</span><input type="range" id="crop-rotate" min="-180" max="180" value="0"><span class="sp-val" id="crop-rotate-val">0°</span></div>
+      <div class="sp-row"><span class="sp-label">Osvetljenje</span><input type="range" id="crop-bright" min="0" max="200" value="100"><span class="sp-val" id="crop-bright-val">100%</span></div>
+      <div class="sp-row"><span class="sp-label">Kontrast</span><input type="range" id="crop-contrast" min="0" max="200" value="100"><span class="sp-val" id="crop-contrast-val">100%</span></div>
+      <div class="sp-row"><span class="sp-label">Zasićenost</span><input type="range" id="crop-sat" min="0" max="200" value="100"><span class="sp-val" id="crop-sat-val">100%</span></div>
+      <div class="sp-row"><span class="sp-label">Blur</span><input type="range" id="crop-blur" min="0" max="20" value="0"><span class="sp-val" id="crop-blur-val">0</span></div>
+    </div>
+    <div style="display:flex;gap:9px;margin-top:12px;width:100%;max-width:380px">
+      <button class="modal-btn cancel" id="crop-cancel">Otkaži</button>
+      <button class="modal-btn confirm" id="crop-apply">Primeni sliku</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+<script>
+
+const ICONS=['📁','👤','⭐','🔔','📝','💡','🏠','❤️','🎵','📸','🎮','💰','🛒','📚','💪','🌍','🔑','📅','⚡','🎯','🔒','📊','🎨','🌙','☀️','🌊','🏆','💎','🚀','🌺','📧','🔧','🍕','🎭','💻','📱','🎁','🌟','🦋','🏋️'];
+let db,cards=[],currentCardId=null,currentSPId=null,dragSrcIdx=null,layoutMode=2,contextCardId=null,cropOrigImg=null,cropCardId=null,cropState={};
+
+// DB
+function initDB(){return new Promise((res,rej)=>{const req=indexedDB.open('beleske_v5',1);req.onupgradeneeded=e=>{const d=e.target.result;['cards','notes','images'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:s==='cards'?'id':'cardId'})});};req.onsuccess=e=>{db=e.target.result;res()};req.onerror=()=>rej()});}
+function dbGet(s,k){return new Promise((res,rej)=>{const r=db.transaction(s,'readonly').objectStore(s).get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej()});}
+function dbGetAll(s){return new Promise((res,rej)=>{const r=db.transaction(s,'readonly').objectStore(s).getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej()});}
+function dbPut(s,v){return new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).put(v);r.onsuccess=()=>res();r.onerror=()=>rej()});}
+function dbDelete(s,k){return new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).delete(k);r.onsuccess=()=>res();r.onerror=()=>rej()});}
+
+// Default style
+const DS=()=>({
+  height:160,minHeight:100,maxHeight:600,
+  width:1,// colSpan 1 or 2
+  radius:34,borderWidth:1.5,opacity:100,blur:18,depth3d:8,shadowIntensity:55,
+  cardColor:'#001420',cardColorOpacity:18,
+  ledColor:'#00ffe0',ledIntensity:55,ledAnimation:'static',ledSize:22,
+  textColor:'#00ffe0',titleSize:15,titleWeight:'700',titleFont:'Segoe UI',titleSpacing:2,titleLines:1,titleAlign:'center',
+  iconSize:34,
+  photoMode:false,photoBrightness:100,photoContrast:100,photoSaturation:100,photoBlur:0,photoOverlay:30,photoOpacity:100,photoZoom:100,photoRotate:0,photoPositionX:50,photoPositionY:50,
+  showDepthLayers:true
+});
+
+const defaultCards=[
+  {id:'c-doc',icon:'📁',name:'DOKUMENTI',order:0,style:{...DS(),ledColor:'#0099ff',textColor:'#0099ff',cardColor:'#001428',cardColorOpacity:22}},
+  {id:'c-lic',icon:'👤',name:'LIČNO',order:1,style:{...DS(),ledColor:'#00cc66',textColor:'#00cc66',cardColor:'#001a10',cardColorOpacity:22}},
+  {id:'c-vaz',icon:'⭐',name:'VAŽNO',order:2,style:{...DS(),ledColor:'#ffaa00',textColor:'#ffaa00',cardColor:'#1a0f00',cardColorOpacity:22}},
+  {id:'c-hit',icon:'🔔',name:'HITNO',order:3,style:{...DS(),ledColor:'#ff4455',textColor:'#ff4455',cardColor:'#1a0010',cardColorOpacity:22}},
+];
+
+function hexRgb(h){if(!h||h.length<4)return'0,255,220';const r=parseInt(h.slice(1,3),16)||0,g=parseInt(h.slice(3,5),16)||0,b=parseInt(h.slice(5,7),16)||0;return`${r},${g},${b}`}
+
+// BG canvas
+function initBG(){
+  const c=document.getElementById('bg-canvas'),ctx=c.getContext('2d');
+  let w=c.width=window.innerWidth,h=c.height=window.innerHeight;
+  window.addEventListener('resize',()=>{w=c.width=window.innerWidth;h=c.height=window.innerHeight;});
+  const pts=Array.from({length:22},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.4+.3,vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.18,a:Math.random()*.3+.06}));
+  function draw(){
+    ctx.clearRect(0,0,w,h);
+    const g1=ctx.createRadialGradient(w*.2,h*.25,0,w*.2,h*.25,w*.45);g1.addColorStop(0,'rgba(0,130,255,0.055)');g1.addColorStop(1,'transparent');ctx.fillStyle=g1;ctx.fillRect(0,0,w,h);
+    const g2=ctx.createRadialGradient(w*.82,h*.72,0,w*.82,h*.72,w*.38);g2.addColorStop(0,'rgba(0,255,200,0.045)');g2.addColorStop(1,'transparent');ctx.fillStyle=g2;ctx.fillRect(0,0,w,h);
+    pts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=`rgba(0,255,220,${p.a})`;ctx.fill();});
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+function applyCardStyle(el,style,card){
+  const s={...DS(),...(style||{})};
+  const rgb=hexRgb(s.cardColor),a=s.cardColorOpacity/100,lr=hexRgb(s.ledColor),li=s.ledIntensity/100,si=s.shadowIntensity/100;
+  el.style.background=`rgba(${rgb},${a})`;
+  el.style.borderRadius=s.radius+'px';
+  el.style.borderWidth=s.borderWidth+'px';
+  el.style.borderStyle='solid';
+  el.style.borderColor=`rgba(${lr},${Math.min(li*.65,.95)})`;
+  el.style.opacity=s.opacity/100;
+  el.style.minHeight=s.height+'px';
+  el.style.backdropFilter=`blur(${s.blur}px) saturate(180%)`;
+  const glow=s.ledSize*li;
+  el.style.boxShadow=`0 ${s.depth3d*2}px ${s.depth3d*6}px rgba(0,0,0,${si*.75}),0 0 ${glow}px rgba(${lr},${li*.38}),inset 0 1px 0 rgba(255,255,255,0.07)`;
+  el.style.color=s.textColor;
+  el.style.animation=s.ledAnimation==='pulse'?'led-pulse 2s ease-in-out infinite':s.ledAnimation==='rainbow'?'led-rainbow 4s linear infinite':'';
+  // Update depth layers color
+  el.querySelectorAll('.card-depth-layer').forEach((layer,i)=>{
+    if(!s.showDepthLayers){layer.style.display='none';return;}
+    layer.style.display='';
+    layer.style.borderColor=`rgba(${lr},${(.12-i*.03)})`;
+    layer.style.background=`rgba(${rgb},${Math.max(a*.4-i*.05,0)})`;
+  });
+}
+
+function applyPhotoMode(card,pbg,ov,s){
+  if(s.photoMode&&card._img){
+    pbg.style.backgroundImage=`url(${card._img})`;
+    pbg.style.backgroundSize=`${s.photoZoom||100}%`;
+    pbg.style.backgroundPosition=`${s.photoPositionX||50}% ${s.photoPositionY||50}%`;
+    pbg.style.filter=`brightness(${s.photoBrightness||100}%) contrast(${s.photoContrast||100}%) saturate(${s.photoSaturation||100}%) blur(${s.photoBlur||0}px)`;
+    pbg.style.opacity=(s.photoOpacity||100)/100;
+    pbg.style.transform=`rotate(${s.photoRotate||0}deg)`;
+    ov.style.background=`rgba(0,0,0,${(s.photoOverlay||0)/100})`;
+  }else{pbg.style.backgroundImage='';ov.style.background='';}
+}
+
+async function renderCards(){
+  const grid=document.getElementById('cards-grid');
+  grid.innerHTML='';
+  grid.style.gridTemplateColumns=layoutMode===1?'1fr':layoutMode===3?'repeat(3,1fr)':'1fr 1fr';
+  const sv=document.getElementById('search-box').value.toLowerCase().trim();
+  const [allNotes,allImgs]=await Promise.all([dbGetAll('notes'),dbGetAll('images')]);
+  const nm={},im={};
+  allNotes.forEach(n=>nm[n.cardId]=n.html);
+  allImgs.forEach(i=>im[i.cardId]=i.data);
+  const sorted=[...cards].sort((a,b)=>(a.order||0)-(b.order||0));
+  let vis=0;
+  for(const card of sorted){
+    if(sv&&!card.name.toLowerCase().includes(sv)&&!(nm[card.id]||'').toLowerCase().includes(sv))continue;
+    card._img=im[card.id]||null;
+    grid.appendChild(buildCardEl(card,nm[card.id]||''));
+    vis++;
+  }
+  document.getElementById('empty-state').style.display=vis===0?'flex':'none';
+}
+
+function buildCardEl(card,noteHTML){
+  const s={...DS(),...(card.style||{})};
+  const wrap=document.createElement('div');
+  wrap.className='card-wrap';wrap.dataset.id=card.id;
+  if(s.width==2||s.colSpan==2)wrap.classList.add('col-span-2');
+
+  // Depth layers (behind card)
+  const depthWrap=document.createElement('div');
+  depthWrap.style.cssText='position:absolute;inset:0;z-index:0;pointer-events:none;overflow:visible';
+  const lr=hexRgb(s.ledColor);
+  for(let i=0;i<3;i++){
+    const dl=document.createElement('div');
+    const off=(i+1)*7,scale=1-(i+1)*.045;
+    dl.className='card-depth-layer';
+    dl.style.cssText=`position:absolute;left:${(i+1)*2}%;right:${(i+1)*2}%;bottom:-${off}px;height:100%;border-radius:${s.radius}px;border:1px solid rgba(${lr},${.12-i*.03});background:rgba(${hexRgb(s.cardColor)},${Math.max((s.cardColorOpacity/100)*.35-i*.06,0)});transform:perspective(400px) rotateX(${(i+1)*1.5}deg) scale(${scale});filter:blur(${(i+1)*.5}px);opacity:${.7-i*.18};transition:all 0.3s ease;pointer-events:none`;
+    if(!s.showDepthLayers)dl.style.display='none';
+    depthWrap.appendChild(dl);
+  }
+  wrap.appendChild(depthWrap);
+
+  const cardEl=document.createElement('div');
+  cardEl.className='card';
+  applyCardStyle(cardEl,s,card);
+
+  const pbg=document.createElement('div');pbg.className='card-photo-bg';pbg.id='pbg-'+card.id;cardEl.appendChild(pbg);
+  const ov=document.createElement('div');ov.className='card-overlay';ov.id='ov-'+card.id;cardEl.appendChild(ov);
+  applyPhotoMode(card,pbg,ov,s);
+
+  const cont=document.createElement('div');cont.className='card-content';
+  const icon=document.createElement('div');icon.className='card-icon';icon.textContent=card.icon||'📁';icon.style.fontSize=s.iconSize+'px';
+  const title=document.createElement('div');title.className='card-title';title.textContent=card.name||'';
+  Object.assign(title.style,{color:s.textColor,fontSize:s.titleSize+'px',fontWeight:s.titleWeight,fontFamily:s.titleFont,letterSpacing:s.titleSpacing+'px',textAlign:s.titleAlign,webkitLineClamp:s.titleLines,display:'-webkit-box',webkitBoxOrient:'vertical',overflow:'hidden'});
+  cont.appendChild(icon);cont.appendChild(title);
+  if(noteHTML){const tmp=document.createElement('div');tmp.innerHTML=noteHTML;const txt=tmp.textContent.trim().slice(0,80);if(txt){const pv=document.createElement('div');pv.className='card-note-preview';pv.textContent=txt;cont.appendChild(pv);}}
+  cardEl.appendChild(cont);
+  wrap.appendChild(cardEl);
+
+  // Actions
+  const acts=document.createElement('div');acts.className='card-actions';
+  acts.innerHTML='<div class="card-action-btn" data-act="settings" title="Podešavanja">⚙</div><div class="card-action-btn danger" data-act="delete" title="Izbriši">🗑</div>';
+  wrap.appendChild(acts);
+
+  // Drag
+  const dh=document.createElement('div');dh.className='drag-handle';dh.innerHTML='<span></span><span></span><span></span>';wrap.appendChild(dh);
+
+  let pt;
+  wrap.addEventListener('pointerdown',e=>{pt=setTimeout(()=>{wrap.classList.add('show-actions');showCtx(e,card.id);},600);});
+  wrap.addEventListener('pointerup',()=>{clearTimeout(pt);setTimeout(()=>wrap.classList.remove('show-actions'),2200);});
+  wrap.addEventListener('pointermove',()=>clearTimeout(pt));
+  wrap.addEventListener('click',e=>{
+    if(e.target.closest('.card-action-btn')){const a=e.target.closest('.card-action-btn').dataset.act;if(a==='settings')openSP(card.id);else if(a==='delete')delCard(card.id);return;}
+    if(e.target.closest('.drag-handle'))return;
+    openNote(card.id);
+  });
+  wrap.setAttribute('draggable','true');
+  wrap.addEventListener('dragstart',e=>{dragSrcIdx=cards.findIndex(c=>c.id===card.id);wrap.classList.add('dragging');e.dataTransfer.effectAllowed='move';});
+  wrap.addEventListener('dragend',()=>wrap.classList.remove('dragging'));
+  wrap.addEventListener('dragover',e=>{e.preventDefault();wrap.classList.add('drag-over');});
+  wrap.addEventListener('dragleave',()=>wrap.classList.remove('drag-over'));
+  wrap.addEventListener('drop',e=>{e.preventDefault();wrap.classList.remove('drag-over');const ti=cards.findIndex(c=>c.id===card.id);if(dragSrcIdx!==null&&dragSrcIdx!==ti){const[m]=cards.splice(dragSrcIdx,1);cards.splice(ti,0,m);cards.forEach((c,i)=>{c.order=i;dbPut('cards',c);});renderCards();}dragSrcIdx=null;});
+  return wrap;
+}
+
+// Note editor
+async function openNote(id){
+  currentCardId=id;const card=cards.find(c=>c.id===id);if(!card)return;
+  document.getElementById('note-card-name').textContent=card.name;
+  document.getElementById('note-card-icon').textContent=card.icon||'';
+  const note=await dbGet('notes',id);
+  document.getElementById('rich-editor').innerHTML=note?note.html:'';
+  document.getElementById('home-screen').classList.add('slide-left');
+  document.getElementById('note-screen').classList.remove('hidden');
+  setTimeout(()=>document.getElementById('rich-editor').focus(),300);
+}
+async function saveNote(){
+  if(!currentCardId)return;
+  await dbPut('notes',{cardId:currentCardId,html:document.getElementById('rich-editor').innerHTML});
+  showToast('Sačuvano ✓');renderCards();
+}
+document.getElementById('note-back').addEventListener('click',()=>{saveNote();document.getElementById('home-screen').classList.remove('slide-left');document.getElementById('note-screen').classList.add('hidden');currentCardId=null;});
+document.getElementById('note-save-btn').addEventListener('click',saveNote);
+let ast;document.getElementById('rich-editor').addEventListener('input',()=>{clearTimeout(ast);ast=setTimeout(saveNote,2000);});
+
+// Toolbar
+document.getElementById('editor-toolbar').addEventListener('click',e=>{
+  const btn=e.target.closest('.tool-btn');if(!btn)return;const cmd=btn.dataset.cmd;if(!cmd)return;
+  document.getElementById('rich-editor').focus();
+  if(cmd==='h1')document.execCommand('formatBlock',false,'h1');
+  else if(cmd==='h2')document.execCommand('formatBlock',false,'h2');
+  else if(cmd==='h3')document.execCommand('formatBlock',false,'h3');
+  else if(cmd==='fontSize+')document.execCommand('fontSize',false,'5');
+  else if(cmd==='fontSize-')document.execCommand('fontSize',false,'2');
+  else if(cmd==='textColor')document.getElementById('tc-input').click();
+  else if(cmd==='highlight')document.getElementById('hl-input').click();
+  else if(cmd==='createLink'){document.getElementById('link-modal').classList.remove('hidden');}
+  else document.execCommand(cmd,false,null);
+});
+document.getElementById('tc-input').addEventListener('change',e=>{document.getElementById('rich-editor').focus();document.execCommand('foreColor',false,e.target.value);});
+document.getElementById('hl-input').addEventListener('change',e=>{document.getElementById('rich-editor').focus();document.execCommand('backColor',false,e.target.value);});
+document.getElementById('link-cancel').addEventListener('click',()=>document.getElementById('link-modal').classList.add('hidden'));
+document.getElementById('link-ok').addEventListener('click',()=>{
+  const url=document.getElementById('link-url').value.trim();if(!url)return;
+  const text=document.getElementById('link-text').value.trim();
+  document.getElementById('rich-editor').focus();
+  document.execCommand('insertHTML',false,`<a href="${url}" target="_blank">${text||url}</a>`);
+  document.getElementById('link-modal').classList.add('hidden');
+  document.getElementById('link-url').value='';document.getElementById('link-text').value='';
+});
+
+// Add card
+function initAddModal(){
+  const ig=document.getElementById('add-modal-icons');ig.innerHTML='';
+  ICONS.slice(0,32).forEach(ic=>{
+    const el=document.createElement('div');el.className='modal-icon';el.textContent=ic;
+    el.addEventListener('click',()=>{ig.querySelectorAll('.modal-icon').forEach(x=>x.classList.remove('selected'));el.classList.add('selected');});
+    ig.appendChild(el);
+  });
+  ig.querySelector('.modal-icon').classList.add('selected');
+  document.getElementById('new-led-color').addEventListener('input',e=>document.getElementById('new-led-disp').style.background=e.target.value);
+  document.getElementById('new-text-color').addEventListener('input',e=>document.getElementById('new-text-disp').style.background=e.target.value);
+}
+document.getElementById('fab').addEventListener('click',()=>{document.getElementById('new-card-name').value='';document.getElementById('add-modal').classList.remove('hidden');document.getElementById('new-card-name').focus();});
+document.getElementById('modal-cancel').addEventListener('click',()=>document.getElementById('add-modal').classList.add('hidden'));
+document.getElementById('add-modal').addEventListener('click',e=>{if(e.target===document.getElementById('add-modal'))document.getElementById('add-modal').classList.add('hidden');});
+document.getElementById('modal-confirm').addEventListener('click',async()=>{
+  const name=document.getElementById('new-card-name').value.trim();if(!name){showToast('Unesi naziv');return;}
+  const icon=document.querySelector('#add-modal-icons .modal-icon.selected')?.textContent||'📁';
+  const nc={id:'c-'+Date.now(),icon,name,order:cards.length,style:{...DS(),ledColor:document.getElementById('new-led-color').value,textColor:document.getElementById('new-text-color').value}};
+  cards.push(nc);await dbPut('cards',nc);
+  document.getElementById('add-modal').classList.add('hidden');renderCards();showToast('Kartica dodana ✓');
+});
+
+// Delete
+async function delCard(id){
+  if(!confirm('Izbriši karticu?'))return;
+  cards=cards.filter(c=>c.id!==id);
+  await Promise.all([dbDelete('cards',id),dbDelete('notes',id),dbDelete('images',id)]);
+  renderCards();showToast('Obrisano');
+}
+
+// Context menu
+function showCtx(e,id){
+  contextCardId=id;const m=document.getElementById('ctx-menu');m.classList.remove('hidden');
+  const x=Math.min(e.clientX||100,window.innerWidth-190),y=Math.min(e.clientY||100,window.innerHeight-200);
+  m.style.left=x+'px';m.style.top=y+'px';
+}
+document.addEventListener('click',e=>{if(!e.target.closest('#ctx-menu'))document.getElementById('ctx-menu').classList.add('hidden');});
+document.getElementById('ctx-open').addEventListener('click',()=>{document.getElementById('ctx-menu').classList.add('hidden');if(contextCardId)openNote(contextCardId);});
+document.getElementById('ctx-settings').addEventListener('click',()=>{document.getElementById('ctx-menu').classList.add('hidden');if(contextCardId)openSP(contextCardId);});
+document.getElementById('ctx-edit').addEventListener('click',()=>{
+  document.getElementById('ctx-menu').classList.add('hidden');if(!contextCardId)return;
+  const card=cards.find(c=>c.id===contextCardId);if(!card)return;
+  const n=prompt('Naziv:',card.name);if(n!==null&&n.trim())card.name=n.trim();
+  const ic=prompt('Ikonica:',card.icon);if(ic!==null&&ic.trim())card.icon=ic.trim();
+  dbPut('cards',card);renderCards();
+});
+document.getElementById('ctx-duplicate').addEventListener('click',async()=>{
+  document.getElementById('ctx-menu').classList.add('hidden');if(!contextCardId)return;
+  const src=cards.find(c=>c.id===contextCardId);if(!src)return;
+  const nc={...src,id:'c-'+Date.now(),order:cards.length,name:src.name+' (kopija)'};
+  cards.push(nc);await dbPut('cards',nc);
+  const note=await dbGet('notes',contextCardId);if(note)await dbPut('notes',{...note,cardId:nc.id});
+  renderCards();showToast('Duplikovano ✓');
+});
+document.getElementById('ctx-delete').addEventListener('click',()=>{document.getElementById('ctx-menu').classList.add('hidden');if(contextCardId)delCard(contextCardId);});
+
+// ===== SETTINGS PANEL =====
+function openSP(id){
+  currentSPId=id;const card=cards.find(c=>c.id===id);if(!card)return;
+  document.getElementById('sp-title').textContent=card.name;
+  document.getElementById('settings-panel').classList.remove('hidden');
+  document.querySelectorAll('.sp-tab').forEach((t,i)=>t.classList.toggle('active',i===0));
+  renderSPTab('general',card);
+}
+document.getElementById('sp-close').addEventListener('click',()=>{document.getElementById('settings-panel').classList.add('hidden');renderCards();});
+document.querySelectorAll('.sp-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.sp-tab').forEach(t=>t.classList.toggle('active',t===tab));
+    const card=cards.find(c=>c.id===currentSPId);if(card)renderSPTab(tab.dataset.tab,card);
+  });
+});
+
+function renderSPTab(tab,card){
+  const c=document.getElementById('sp-content');c.innerHTML='';
+  const s={...DS(),...(card.style||{})};
+  ({general:spGeneral,visual:spVisual,led:spLed,photo:spPhoto,text:spText,size:spSize})[tab](c,card,s);
+}
+
+// Slider helper
+function mkSlider(lbl,sub,key,min,max,step,unit,card,s,onUpdate){
+  const row=document.createElement('div');row.className='sp-row';
+  const l=document.createElement('div');l.className='sp-label';l.innerHTML=lbl+(sub?`<small>${sub}</small>`:'');
+  const sl=document.createElement('input');sl.type='range';sl.min=min;sl.max=max;sl.step=step||1;
+  const cur=s[key]!==undefined?s[key]:DS()[key];sl.value=cur;
+  const v=document.createElement('span');v.className='sp-val';v.textContent=sl.value+unit;
+  sl.addEventListener('input',()=>{
+    v.textContent=sl.value+unit;
+    const val=parseFloat(sl.value);
+    card.style={...(card.style||{}),[key]:val};s[key]=val;
+    dbPut('cards',card);
+    const ce=document.querySelector(`[data-id="${card.id}"] .card`);if(ce)applyCardStyle(ce,card.style,card);
+    const pb=document.getElementById('pbg-'+card.id),ov=document.getElementById('ov-'+card.id);if(pb&&ov)applyPhotoMode(card,pb,ov,card.style);
+    if(onUpdate)onUpdate(val);
+  });
+  row.appendChild(l);row.appendChild(sl);row.appendChild(v);return row;
+}
+
+function mkColor(lbl,key,card,s){
+  const row=document.createElement('div');row.className='sp-row';
+  const l=document.createElement('div');l.className='sp-label';l.textContent=lbl;
+  const sw=document.createElement('div');sw.className='color-swatch';
+  const d=document.createElement('div');d.className='color-swatch-display';d.style.background=s[key]||'#00ffe0';
+  const inp=document.createElement('input');inp.type='color';inp.value=s[key]||'#00ffe0';
+  sw.appendChild(d);sw.appendChild(inp);
+  inp.addEventListener('input',e=>{
+    d.style.background=e.target.value;card.style={...(card.style||{}),[key]:e.target.value};s[key]=e.target.value;dbPut('cards',card);
+    const ce=document.querySelector(`[data-id="${card.id}"] .card`);if(ce)applyCardStyle(ce,card.style,card);
+    if(key==='textColor'){const t=document.querySelector(`[data-id="${card.id}"] .card-title`);if(t)t.style.color=e.target.value;}
+  });
+  row.appendChild(l);row.appendChild(sw);return row;
+}
+
+function mkSelect(lbl,key,opts,card,s){
+  const row=document.createElement('div');row.className='sp-row';
+  const l=document.createElement('div');l.className='sp-label';l.textContent=lbl;
+  const sel=document.createElement('select');sel.className='sp-input';
+  opts.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;if(String(s[key])===String(v))o.selected=true;sel.appendChild(o);});
+  sel.addEventListener('change',e=>{
+    const val=e.target.value;card.style={...(card.style||{}),[key]:val};s[key]=val;dbPut('cards',card);
+    const ce=document.querySelector(`[data-id="${card.id}"] .card`);if(ce)applyCardStyle(ce,card.style,card);
+    const t=document.querySelector(`[data-id="${card.id}"] .card-title`);
+    if(t){if(key==='titleFont')t.style.fontFamily=val;if(key==='titleAlign')t.style.textAlign=val;if(key==='titleWeight')t.style.fontWeight=val;}
+    if(key==='width'||key==='colSpan'){const wrap=document.querySelector(`[data-id="${card.id}"]`);if(wrap)wrap.classList.toggle('col-span-2',val=='2'||val==2);}
+  });
+  row.appendChild(l);row.appendChild(sel);return row;
+}
+
+function mkToggle(lbl,key,card,s){
+  const row=document.createElement('div');row.className='sp-row';
+  const l=document.createElement('div');l.className='sp-label';l.textContent=lbl;
+  const tog=document.createElement('label');tog.className='sp-toggle';
+  const inp=document.createElement('input');inp.type='checkbox';inp.checked=!!s[key];
+  const track=document.createElement('div');track.className='sp-toggle-track';
+  const thumb=document.createElement('div');thumb.className='sp-toggle-thumb';
+  tog.appendChild(inp);tog.appendChild(track);tog.appendChild(thumb);
+  inp.addEventListener('change',e=>{card.style={...(card.style||{}),[key]:e.target.checked};s[key]=e.target.checked;dbPut('cards',card);
+    const ce=document.querySelector(`[data-id="${card.id}"] .card`);if(ce)applyCardStyle(ce,card.style,card);
+    const pb=document.getElementById('pbg-'+card.id),ov=document.getElementById('ov-'+card.id);if(pb&&ov)applyPhotoMode(card,pb,ov,card.style);
+  });
+  row.appendChild(l);row.appendChild(tog);return row;
+}
+
+function spGeneral(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>Naziv i ikonica</h3>';
+  const nr=document.createElement('div');nr.className='sp-row';
+  const ni=document.createElement('input');ni.type='text';ni.className='sp-input';ni.value=card.name;ni.placeholder='Naziv';
+  ni.addEventListener('input',e=>{card.name=e.target.value;dbPut('cards',card);const t=document.querySelector(`[data-id="${card.id}"] .card-title`);if(t)t.textContent=e.target.value;document.getElementById('sp-title').textContent=e.target.value;});
+  nr.appendChild(ni);sec.appendChild(nr);
+  const il=document.createElement('p');il.style.cssText='font-size:11px;color:var(--text-muted);margin-bottom:7px;letter-spacing:1px;text-transform:uppercase';il.textContent='Ikonica';sec.appendChild(il);
+  const ig=document.createElement('div');ig.id='icon-grid';
+  ICONS.forEach(ic=>{const o=document.createElement('div');o.className='icon-opt'+(ic===card.icon?' selected':'');o.textContent=ic;o.addEventListener('click',()=>{ig.querySelectorAll('.icon-opt').forEach(x=>x.classList.remove('selected'));o.classList.add('selected');card.icon=ic;dbPut('cards',card);const ie=document.querySelector(`[data-id="${card.id}"] .card-icon`);if(ie)ie.textContent=ic;});ig.appendChild(o);});
+  sec.appendChild(ig);c.appendChild(sec);
+  const sec2=document.createElement('div');sec2.className='sp-section';sec2.innerHTML='<h3>Dubinski efekti</h3>';
+  sec2.appendChild(mkToggle('Prikaži 3D slojeve dubine','showDepthLayers',card,s));
+  sec2.appendChild(mkSlider('Dubina 3D efekta','','depth3d',0,20,1,'',card,s));
+  c.appendChild(sec2);
+}
+
+function spVisual(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>Boje i providnost</h3>';
+  sec.appendChild(mkColor('Boja kartice','cardColor',card,s));
+  sec.appendChild(mkSlider('Providnost boje','','cardColorOpacity',0,80,1,'%',card,s));
+  sec.appendChild(mkSlider('Providnost kartice','','opacity',30,100,1,'%',card,s));
+  sec.appendChild(mkSlider('Blur pozadine','','blur',0,40,1,'px',card,s));
+  c.appendChild(sec);
+  const sec2=document.createElement('div');sec2.className='sp-section';sec2.innerHTML='<h3>Oblik i ivice</h3>';
+  sec2.appendChild(mkSlider('Zaobljenost uglova','','radius',0,60,1,'px',card,s));
+  sec2.appendChild(mkSlider('Debljina ivice','','borderWidth',0,6,.5,'px',card,s));
+  sec2.appendChild(mkSlider('Intenzitet senke','','shadowIntensity',0,100,1,'%',card,s));
+  c.appendChild(sec2);
+}
+
+function spLed(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>LED osvetljenje</h3>';
+  sec.appendChild(mkColor('Boja LED','ledColor',card,s));
+  sec.appendChild(mkSlider('Intenzitet LED','','ledIntensity',0,100,1,'%',card,s));
+  sec.appendChild(mkSlider('Veličina sjaja','','ledSize',0,100,1,'px',card,s));
+  sec.appendChild(mkSelect('Animacija','ledAnimation',[['static','Bez animacije'],['pulse','Pulsirajuće'],['rainbow','Dugina boja']],card,s));
+  c.appendChild(sec);
+}
+
+function spPhoto(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>Pozadinska slika</h3>';
+  const pv=document.createElement('div');pv.id='photo-preview';
+  if(card._img){const img=document.createElement('img');img.src=card._img;pv.appendChild(img);}
+  else pv.innerHTML='<div class="no-img">📷<br>Nema slike</div>';
+  sec.appendChild(pv);
+  const br=document.createElement('div');br.style.cssText='display:flex;gap:7px;margin-bottom:11px';
+  function pickBtn(label,cap){
+    const btn=document.createElement('button');btn.className='img-action-btn';btn.innerHTML=label;
+    btn.addEventListener('click',()=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/*';if(cap)inp.capture='environment';inp.addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=ev=>{cropImageData=ev.target.result;cropCardId=card.id;openCrop(ev.target.result,card);};reader.readAsDataURL(f);});inp.click();});return btn;
+  }
+  br.appendChild(pickBtn('🖼️ Galerija',false));br.appendChild(pickBtn('📷 Kamera',true));
+  const rm=document.createElement('button');rm.className='img-action-btn';rm.innerHTML='✕ Ukloni';rm.style.flex='.5';
+  rm.addEventListener('click',async()=>{await dbDelete('images',card.id);delete card._img;card.style={...(card.style||{}),photoMode:false};dbPut('cards',card);pv.innerHTML='<div class="no-img">📷<br>Nema slike</div>';renderCards();showToast('Slika uklonjena');});
+  br.appendChild(rm);sec.appendChild(br);
+  sec.appendChild(mkToggle('Photo Mode (slika preuzima karticu)','photoMode',card,s));
+  c.appendChild(sec);
+  if(card._img){
+    const sec2=document.createElement('div');sec2.className='sp-section';sec2.innerHTML='<h3>Podešavanja slike</h3>';
+    [['photoZoom','Zoom',50,300,1,'%'],['photoPositionX','Pozicija X',0,100,1,'%'],['photoPositionY','Pozicija Y',0,100,1,'%'],['photoRotate','Rotacija',-180,180,1,'°'],['photoBrightness','Osvetljenje',0,200,1,'%'],['photoContrast','Kontrast',0,200,1,'%'],['photoSaturation','Zasićenost',0,200,1,'%'],['photoBlur','Blur slike',0,20,1,'px'],['photoOpacity','Providnost',0,100,1,'%'],['photoOverlay','Tamni overlay',0,100,1,'%']].forEach(([key,lbl,mn,mx,step,unit])=>sec2.appendChild(mkSlider(lbl,'',key,mn,mx,step,unit,card,s)));
+    c.appendChild(sec2);
+  }
+}
+
+function spText(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>Naslov kartice</h3>';
+  sec.appendChild(mkColor('Boja naslova','textColor',card,s));
+  sec.appendChild(mkSlider('Veličina naslova','','titleSize',8,42,1,'px',card,s));
+  sec.appendChild(mkSelect('Težina','titleWeight',[['400','Normal'],['600','Semi-Bold'],['700','Bold'],['800','Extra-Bold'],['900','Black']],card,s));
+  sec.appendChild(mkSlider('Razmak slova','','titleSpacing',0,12,.5,'px',card,s));
+  sec.appendChild(mkSlider('Broj redova','','titleLines',1,5,1,'',card,s));
+  sec.appendChild(mkSelect('Poravnanje','titleAlign',[['center','Centar'],['left','Levo'],['right','Desno']],card,s));
+  sec.appendChild(mkSelect('Font','titleFont',[['Segoe UI','Segoe UI'],['Arial','Arial'],['Georgia','Georgia'],['Courier New','Monospace'],['Impact','Impact'],['Verdana','Verdana'],['Trebuchet MS','Trebuchet']],card,s));
+  sec.appendChild(mkSlider('Veličina ikonice','','iconSize',16,64,2,'px',card,s));
+  c.appendChild(sec);
+  // Live preview
+  const pv=document.createElement('div');
+  const cs={...DS(),...(card.style||{})};
+  pv.style.cssText=`padding:14px;border-radius:14px;background:rgba(0,20,35,.4);border:1px solid rgba(0,255,220,.1);font-family:${cs.titleFont};font-size:${cs.titleSize}px;font-weight:${cs.titleWeight};letter-spacing:${cs.titleSpacing}px;color:${cs.textColor};text-align:${cs.titleAlign};margin-top:4px`;
+  pv.textContent=card.name||'PREVIEW';c.appendChild(pv);
+  sec.querySelectorAll('input,select').forEach(inp=>inp.addEventListener('input',()=>{const cur={...DS(),...(card.style||{})};pv.style.fontFamily=cur.titleFont;pv.style.fontSize=cur.titleSize+'px';pv.style.fontWeight=cur.titleWeight;pv.style.letterSpacing=cur.titleSpacing+'px';pv.style.color=cur.textColor;pv.style.textAlign=cur.titleAlign;}));
+}
+
+function spSize(c,card,s){
+  const sec=document.createElement('div');sec.className='sp-section';sec.innerHTML='<h3>Veličina kartice</h3>';
+  // Width (grid col span)
+  sec.appendChild(mkSelect('Širina u gridu','width',[['1','Normalna (1 kolona)'],['2','Dupla (2 kolone — puna širina)']],card,s));
+  // Height — no fixed min/max, slider from 80 to 600
+  sec.appendChild(mkSlider('Visina kartice','Prevuci od 80 do 600 piksela','height',80,600,10,'px',card,s,val=>{
+    const ce=document.querySelector(`[data-id="${card.id}"] .card`);if(ce)ce.style.minHeight=val+'px';
+  }));
+  c.appendChild(sec);
+}
+
+// Crop
+function openCrop(dataUrl,card){
+  document.getElementById('crop-modal').classList.remove('hidden');
+  cropState={zoom:100,rotate:0,bright:100,contrast:100,sat:100,blur:0,offX:0,offY:0};
+  [['crop-zoom',100],['crop-rotate',0],['crop-bright',100],['crop-contrast',100],['crop-sat',100],['crop-blur',0]].forEach(([id,def])=>{const el=document.getElementById(id);if(el)el.value=def;});
+  [['crop-zoom-val','100%'],['crop-rotate-val','0°'],['crop-bright-val','100%'],['crop-contrast-val','100%'],['crop-sat-val','100%'],['crop-blur-val','0']].forEach(([id,def])=>{const el=document.getElementById(id);if(el)el.textContent=def;});
+  const img=new Image();
+  img.onload=()=>{
+    cropOrigImg=img;drawCrop();
+    const canvas=document.getElementById('crop-canvas');
+    let drag=false,sx=0,sy=0;
+    canvas.onpointerdown=e=>{drag=true;sx=e.clientX;sy=e.clientY;canvas.setPointerCapture(e.pointerId);};
+    canvas.onpointermove=e=>{if(!drag)return;cropState.offX+=(e.clientX-sx)*.5;cropState.offY+=(e.clientY-sy)*.5;sx=e.clientX;sy=e.clientY;drawCrop();};
+    canvas.onpointerup=()=>drag=false;
+  };
+  img.src=dataUrl;
+  ['zoom','rotate','bright','contrast','sat','blur'].forEach(k=>{
+    const sl=document.getElementById('crop-'+k),vl=document.getElementById('crop-'+k+'-val');if(!sl)return;
+    sl.oninput=()=>{cropState[k]=parseFloat(sl.value);if(vl)vl.textContent=sl.value+{zoom:'%',rotate:'°',bright:'%',contrast:'%',sat:'%',blur:''}[k];drawCrop();};
+  });
+}
+function drawCrop(){
+  if(!cropOrigImg)return;
+  const canvas=document.getElementById('crop-canvas'),mw=Math.min(window.innerWidth-32,380),ratio=cropOrigImg.height/cropOrigImg.width;
+  canvas.width=mw;canvas.height=mw*ratio;
+  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();ctx.filter=`brightness(${cropState.bright}%) contrast(${cropState.contrast}%) saturate(${cropState.sat}%) blur(${cropState.blur}px)`;
+  ctx.translate(canvas.width/2+cropState.offX,canvas.height/2+cropState.offY);
+  ctx.rotate(cropState.rotate*Math.PI/180);ctx.scale(cropState.zoom/100,cropState.zoom/100);
+  ctx.drawImage(cropOrigImg,-cropOrigImg.width/2,-cropOrigImg.height/2);ctx.restore();
+}
+document.getElementById('crop-cancel').addEventListener('click',()=>{document.getElementById('crop-modal').classList.add('hidden');cropOrigImg=null;});
+document.getElementById('crop-apply').addEventListener('click',async()=>{
+  if(!cropOrigImg||!cropCardId)return;
+  const dataUrl=document.getElementById('crop-canvas').toDataURL('image/jpeg',.86);
+  await dbPut('images',{cardId:cropCardId,data:dataUrl});
+  const card=cards.find(c=>c.id===cropCardId);
+  if(card){card._img=dataUrl;if(!card.style)card.style={};card.style.photoMode=true;await dbPut('cards',card);}
+  document.getElementById('crop-modal').classList.add('hidden');cropOrigImg=null;
+  renderCards();showToast('Slika postavljena ✓');
+  if(currentSPId===cropCardId){const uc=cards.find(c=>c.id===cropCardId);if(uc)renderSPTab('photo',uc);}
+});
+
+// Search
+let sv=false;
+document.getElementById('search-toggle-btn').addEventListener('click',()=>{sv=!sv;document.getElementById('search-wrap').style.display=sv?'block':'none';if(sv)document.getElementById('search-box').focus();else{document.getElementById('search-box').value='';renderCards();}});
+document.getElementById('search-box').addEventListener('input',renderCards);
+
+// Layout
+document.getElementById('layout-btn').addEventListener('click',()=>{layoutMode=layoutMode===2?1:layoutMode===1?3:2;renderCards();showToast(layoutMode===1?'1 kolona':layoutMode===2?'2 kolone':'3 kolone');});
+
+// Bottom bar
+document.getElementById('bar-settings').addEventListener('click',()=>{if(cards.length)openSP(cards[0].id);else showToast('Dodaj karticu prvo');});
+document.getElementById('bar-sort').addEventListener('click',()=>showToast('Prevuci kartice za sortiranje'));
+
+// Toast
+let tt;
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2300);}
+
+// SW
+function registerSW(){
+  if(!('serviceWorker' in navigator))return;
+  const sw=`const C='bsv5';self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.open(C).then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{if(res.ok)c.put(e.request,res.clone());return res;}))));});`;
+  navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw],{type:'application/javascript'}))).catch(()=>{});
+}
+
+async function init(){
+  initBG();await initDB();
+  const saved=await dbGetAll('cards');
+  if(saved.length===0){for(const c of defaultCards)await dbPut('cards',c);cards=[...defaultCards];}
+  else cards=saved;
+  initAddModal();await renderCards();registerSW();
+  const manifest={name:'BELEŠKE',short_name:'Beleške',start_url:'./',display:'standalone',background_color:'#050a12',theme_color:'#050a12',icons:[{src:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="%23050a12"/><text y="78" x="50" text-anchor="middle" font-size="64">📝</text></svg>',sizes:'192x192',type:'image/svg+xml'}]};
+  document.getElementById('manifest-link').href=URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/json'}));
+}
+init();
+
+</script>
+</body>
+</html>
